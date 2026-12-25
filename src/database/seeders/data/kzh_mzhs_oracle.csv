@@ -1,0 +1,21 @@
+full_km,el_km,mult_mzhs,base_mzhs,split,route,note
+543,543,87.31,937.48,0,Almaty I->Taraz,clean
+746,746,107.07,937.48,0,Almaty I->Shymkent,clean
+1100,1100,142.22,937.48,0,Almaty I->Karaganda-Sort,clean
+1219,825,158.14,937.48,1,Almaty I->Kyzylorda,split 394+825 base_min=884.41
+1809,1614,224.58,937.48,1,Almaty I->Petropavlovsk,split 195+1614 Art.13 base_min=884.41
+2792,825,320.13,937.48,1,Almaty I->Aktau-Port,split 1967+825 base_min=884.41
+2252,825,267.41,937.48,1,Almaty I->Aktobe I,split 1427+825 base_min=884.41
+1318,1318,169.12,937.48,0,Almaty I->Astana,clean (validates far segment)
+934,825,127.94,937.48,1,Almaty I->Turkestan,split 109+825 boundary=Arys(825)
+1050,0,137.28,884.41,0,Almaty I->Semey,east all zoneB base=884.41 no-split
+2025,1802,246.00,937.48,1,Almaty I->Kostanay,split A1802+B223
+1394,53,174.06,937.48,1,Almaty I->Pavlodar,split A53+B1341 (NE line leaves zoneA ~53km)
+2673,825,309.69,937.48,1,Almaty I->Atyrau,split A825+B1848 boundary=Arys
+1614,1614,203.72,937.48,0,Almaty I->Kokshetau,clean all zoneA (north spine)
+1374,956,174.06,937.48,1,Almaty I->Zhezkazgan,split A956+B418 (spur->zoneB)
+347,0,64.79,884.41,0,Almaty I->Taldykorgan,all zoneB (east branch leaves A near Almaty); km corrected from 316 per series 3
+873,741,119.70,937.48,1,Almaty I->Balkhash,split A741+B132 (Balkhash spur->zoneB)
+952,952,127.94,937.48,0,Almaty I->Saryagash,all zoneA (south Turksib to UZ border)
+1912,1694,235.56,937.48,1,Almaty I->Arkalyk,split A1694+B218 (spur->zoneB)
+2967,825,341.54,937.48,1,Almaty I->Zhanaozen,split A825+B2142 boundary=Arys(825)

@@ -1,0 +1,12 @@
+{
+  "source": "KzhMzs.Dat",
+  "signature": "KzhMzs .Dat 1.04",
+  "file_size": 604276,
+  "triple_count": 50355,
+  "int32_count": 151065,
+  "cell_layout": "each cell = 3 int32 = 3 tariff classes (class2/class1~1.492, class3/class1~1.857)",
+  "region1_blocks": 176,
+  "region1_note": "each block = distance sweep (rate rises ~290 -> tens of thousands); ~162 blocks x ~72 distance points; likely 2 selector tables (cargo_type 1/2) per loader dims 0x47x0x50=71x80",
+  "loader": "FUN_0055b0ed selector; Delphi array[0..70,0..79] of int32 (PUSH 0x47,0x50,0x4)",
+  "status": "rates_extracted; exact axis labels (distance vs cargo category) and unit need oracle calibration from running Ltr32m"
+}

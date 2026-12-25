@@ -1,0 +1,20 @@
+﻿{
+    "note":  "GK integer coefficients (FILD/FIMUL operands) + scale; from running Ltr32m via read-globals.ps1",
+    "fdbc":  1,
+    "fde4":  12,
+    "fe08":  4,
+    "fe18":  0,
+    "fe78":  10,
+    "fe90":  81,
+    "fef8":  999,
+    "fefc":  1000,
+    "ff04":  80,
+    "ff20":  16,
+    "ff7c_sentinel":  1001,
+    "ff80":  72,
+    "c56000C":  339,
+    "c560054":  319,
+    "scale_0x55FE24":  0.1,
+    "table_dims":  "0x47=71 x 0x50=80 (FUN_0055b0ed)",
+    "buffer":  "KzhMzs.Dat"
+}

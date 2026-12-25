@@ -1,0 +1,85 @@
+networks:
+  networkRMR:
+    name: networkRMR
+services:
+  nginx:
+    container_name: nginx63
+    image: nginx:stable-alpine
+    ports:
+      - "8063:80"
+    volumes:
+      - ./dockerfiles/nginx/vhost.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./src:/var/www/laravel
+    networks:
+      - networkRMR
+    depends_on:
+      - php
+      - postgres
+      - pgadmin
+  php:
+    container_name: php63
+    build:
+      context: dockerfiles/php
+      dockerfile: php.Dockerfile
+    volumes:
+      - ./src:/var/www/laravel
+    networks:
+      - networkRMR
+    depends_on:
+      postgres:
+        condition: service_healthy
+  postgres:
+    container_name: postgres63
+    image: postgres:16-alpine
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgsql_data:/var/lib/postgresql/data:delegated
+    env_file:
+      - env/postgres.env
+    networks:
+      - networkRMR
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U railmaster_pguser -d railmaster_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  pgadmin:
+    container_name: pgadmin63
+    image: dpage/pgadmin4
+    ports:
+      - "1500:80"
+    env_file:
+      - env/pgadmin.env
+    networks:
+      - networkRMR
+    depends_on:
+      - postgres
+  composer:
+    build:
+      context: dockerfiles/composer
+      dockerfile: composer.Dockerfile
+    volumes:
+      - ./src:/var/www/laravel
+    networks:
+      - networkRMR
+  node:
+    image: node:20-alpine
+    working_dir: /var/www/laravel
+    volumes:
+      - ./src:/var/www/laravel
+    networks:
+      - networkRMR
+  artisan:
+    build:
+      context: dockerfiles/php
+      dockerfile: php.Dockerfile
+    volumes:
+      - ./src:/var/www/laravel
+    networks:
+      - networkRMR
+    entrypoint: ["php", "/var/www/laravel/artisan"]
+
+volumes:
+  pgsql_data:
+    driver: local

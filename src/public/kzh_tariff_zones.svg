@@ -1,0 +1,82 @@
+<svg width="100%" viewBox="0 0 680 560" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ttl dsc" font-family="system-ui, sans-serif">
+<title id="ttl">Карта тарифных зон КЗХ (МЖС) — 21 маршрут</title>
+<desc id="dsc">Зона A (МЖС 937,48) — две магистрали: южная Алматы→Шымкент→Сарыагаш и северная Алматы→Караганда→Астана→Кокшетау. Всё остальное — запад за Арысью, восток и тупиковые ветки — зона B (МЖС 884,41).</desc>
+<style>
+  .t{font-size:13px;fill:var(--ink)} .ts{font-size:10.5px;fill:var(--muted)}
+  .th{font-size:15px;font-weight:700;fill:var(--ink)}
+  .lblA{font-size:10.5px;font-weight:600;fill:var(--aink)}
+  .lblB{font-size:10.5px;font-weight:600;fill:var(--bink)}
+  :root{--ink:#1a1a1a;--muted:#666;--aink:#8a5a00;--bink:#1c5f86;--a:#d9a521;--b:#2c7fb8;--hub:#c0392b;--panel:#f4f1ea;--panelbrd:#e0d9c8}
+  @media (prefers-color-scheme:dark){:root{--ink:#ececec;--muted:#9a9a9a;--aink:#eab84a;--bink:#6fb8e0;--a:#eab84a;--b:#5aa9db;--hub:#e05a4a;--panel:#20242b;--panelbrd:#333a44}}
+  :root[data-theme="dark"]{--ink:#ececec;--muted:#9a9a9a;--aink:#eab84a;--bink:#6fb8e0;--a:#eab84a;--b:#5aa9db;--hub:#e05a4a;--panel:#20242b;--panelbrd:#333a44}
+  :root[data-theme="light"]{--ink:#1a1a1a;--muted:#666;--aink:#8a5a00;--bink:#1c5f86;--a:#d9a521;--b:#2c7fb8;--hub:#c0392b;--panel:#f4f1ea;--panelbrd:#e0d9c8}
+  .lineA{stroke:var(--a);stroke-width:6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+  .lineB{stroke:var(--b);stroke-width:3.5;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:2 5}
+  .nodeA{fill:var(--a)} .nodeB{fill:var(--b)}
+</style>
+
+<text x="24" y="28" class="th">Тарифные зоны КЗХ (базовая ставка МЖС) — по 21 маршруту из Алматы</text>
+
+<!-- Zone A trunks (gold solid): 1) south Turksib  2) north Trans-Kazakhstan -->
+<path class="lineA" d="M590,480 L410,478 L315,468 L285,452"/>
+<path class="lineA" d="M285,452 L245,505"/>
+<path class="lineA" d="M590,480 L535,375 L498,300 L466,205 L438,120"/>
+<path class="lineA" d="M590,480 L616,456"/>
+
+<!-- Zone B (blue dashed): west beyond Arys -->
+<path class="lineB" d="M285,452 L240,428 L165,405 L80,345"/>
+<path class="lineB" d="M80,345 L40,378 L40,438 L40,498"/>
+<!-- east branch (leaves A near Almaty) -->
+<path class="lineB" d="M616,456 L648,410 L662,325 L672,298"/>
+<path class="lineB" d="M662,325 L618,232"/>
+<!-- spurs off north trunk -->
+<path class="lineB" d="M535,375 L590,346"/>
+<path class="lineB" d="M498,300 L398,322"/>
+<path class="lineB" d="M466,205 L360,182"/>
+<path class="lineB" d="M438,120 L332,96"/>
+
+<!-- Arys boundary marker -->
+<circle cx="285" cy="452" r="7" fill="none" stroke="var(--hub)" stroke-width="2.5"/>
+<text x="285" y="440" class="lblA" text-anchor="middle" fill="var(--hub)">Арысь · 825 км — граница</text>
+
+<!-- Almaty hub -->
+<circle cx="590" cy="480" r="8" fill="var(--hub)"/>
+<text x="590" y="500" class="t" text-anchor="middle" font-weight="700">Алматы</text>
+
+<!-- Zone A nodes -->
+<circle cx="410" cy="478" r="4.5" class="nodeA"/><text x="410" y="494" class="lblA" text-anchor="middle">Тараз</text>
+<circle cx="315" cy="468" r="4.5" class="nodeA"/><text x="312" y="484" class="lblA" text-anchor="middle">Шымкент</text>
+<circle cx="245" cy="505" r="4.5" class="nodeA"/><text x="245" y="521" class="lblA" text-anchor="middle">Сарыагаш</text>
+<circle cx="535" cy="375" r="4.5" class="nodeA"/><text x="527" y="371" class="lblA" text-anchor="end">развилка</text>
+<circle cx="498" cy="300" r="4.5" class="nodeA"/><text x="490" y="296" class="lblA" text-anchor="end">Караганда</text>
+<circle cx="466" cy="205" r="4.5" class="nodeA"/><text x="458" y="201" class="lblA" text-anchor="end">Астана</text>
+<circle cx="438" cy="120" r="4.5" class="nodeA"/><text x="430" y="116" class="lblA" text-anchor="end">Кокшетау</text>
+
+<!-- Zone B nodes -->
+<circle cx="240" cy="428" r="4.5" class="nodeB"/><text x="236" y="424" class="lblB" text-anchor="end">Туркестан</text>
+<circle cx="165" cy="405" r="4.5" class="nodeB"/><text x="163" y="395" class="lblB" text-anchor="middle">Кызылорда</text>
+<circle cx="80" cy="345" r="4.5" class="nodeB"/><text x="80" y="335" class="lblB" text-anchor="middle">Актобе</text>
+<circle cx="40" cy="378" r="4.5" class="nodeB"/><text x="52" y="374" class="lblB">Атырау</text>
+<circle cx="40" cy="438" r="4.5" class="nodeB"/><text x="52" y="440" class="lblB">Актау</text>
+<circle cx="40" cy="498" r="4.5" class="nodeB"/><text x="52" y="500" class="lblB">Жанаозен</text>
+<circle cx="648" cy="410" r="4.5" class="nodeB"/><text x="656" y="410" class="lblB">Талдыкорган</text>
+<circle cx="662" cy="325" r="4.5" class="nodeB"/><text x="654" y="322" class="lblB" text-anchor="end">Семей</text>
+<circle cx="672" cy="298" r="4.5" class="nodeB"/><text x="664" y="290" class="lblB" text-anchor="end">Усть-Кам.</text>
+<circle cx="618" cy="232" r="4.5" class="nodeB"/><text x="626" y="232" class="lblB">Павлодар</text>
+<circle cx="590" cy="346" r="4.5" class="nodeB"/><text x="598" y="346" class="lblB">Балхаш</text>
+<circle cx="398" cy="322" r="4.5" class="nodeB"/><text x="398" y="338" class="lblB" text-anchor="middle">Жезказган</text>
+<circle cx="360" cy="182" r="4.5" class="nodeB"/><text x="352" y="178" class="lblB" text-anchor="end">Аркалык</text>
+<circle cx="332" cy="96" r="4.5" class="nodeB"/><text x="332" y="86" class="lblB" text-anchor="middle">Костанай</text>
+
+<!-- Legend -->
+<rect x="470" y="404" width="200" height="128" rx="8" fill="var(--panel)" stroke="var(--panelbrd)"/>
+<line x1="484" y1="430" x2="512" y2="430" class="lineA"/>
+<text x="520" y="428" class="t" font-weight="600">Зона A · МЖС 937,48</text>
+<text x="484" y="446" class="ts">2 магистрали: юг→Сарыагаш,</text>
+<text x="484" y="459" class="ts">север→Кокшетау</text>
+<line x1="484" y1="478" x2="512" y2="478" class="lineB"/>
+<text x="520" y="476" class="t" font-weight="600">Зона B · МЖС 884,41</text>
+<text x="484" y="494" class="ts">запад за Арысью, восток,</text>
+<text x="484" y="507" class="ts">тупиковые ветки (спуры)</text>
+<text x="484" y="524" class="ts">ЛТ: A 863,35 / B 920,26</text>
+</svg>

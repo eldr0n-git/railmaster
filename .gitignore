@@ -1,0 +1,26 @@
+# --- railmaster: локальные и секретные файлы ---
+# пароли БД / pgAdmin (шаблоны — в *.example)
+env/*.env
+# Laravel: .env, vendor, node_modules игнорируются в src/.gitignore
+src/.env
+src/.env.backup
+src/.phpunit.result.cache
+src/database/*.sqlite
+src/database/*.sqlite-journal
+# логи и кэши
+src/storage/logs/*.log
+src/storage/framework/cache/data/*
+src/storage/framework/sessions/*
+src/storage/framework/views/*
+src/storage/framework/testing/*
+src/bootstrap/cache/*.php
+src/public/build
+src/public/hot
+src/public/storage
+# локальные заметки агентов и разовые логи
+.claude/
+config_err.txt
+# ОС
+.DS_Store
+Thumbs.db
+desktop.ini

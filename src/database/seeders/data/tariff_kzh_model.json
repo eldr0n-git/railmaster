@@ -1,0 +1,117 @@
+{
+  "source": "Reverse-engineered from Ltr-2026 / Полюс-2026 (VtkTb.Dll TARIFFKZH2004_GK) via GUI oracle; see C:/Ltr2026/REVERSE_ENGINEERING.md §7-12. Prices in тенге.",
+  "edition": "Прейскурант 10-01, Изд. 2004 г. Казахстана (МЖС), ставки на 01.01.2026; изменения с 21.09.2026 и 01.12.2026 в rate_periods",
+  "wagon_calibrated": "схема 1: крытый, платформа, полувагон общего парка; схема 2: собственные крытый, платформа и полувагон; схемы 19, 27: цистерна общего парка; схема 20: собственная цистерна",
+  "vat": 0.16,
+
+  "multiplier": {
+    "note": "Stepped multiplier (§12.3, §12.8): mult_c = round(N × units_c, decimals_c), N = integer belt number. Belts are [from_km, to_km, N]. The limits follow a grid of 20 km from 21 to 300 km, 30 km from 301 to 600 km, 40 km from 601 to 1000 km, 50 km to 1500 km and 100 km beyond (§12.13, series 8b for the part below 641 km). Every belt from 21 km has measured points, and every limit lies between two measured points on either side; the exact km of each limit is a hypothesis of the grid. 2–20 km and 3101–3200 km are not measured: N is interpolated by belt centres there and the answer is flagged approximate. A belt with a fourth element false would be inferred, not measured, and is flagged approximate too (none at present).",
+    "units": {"mzhs": 0.5491, "lt": 0.45872, "gk": 0.0133, "pv": 0.177326},
+    "decimals": {"mzhs": 2, "lt": 2, "gk": 3, "pv": 2},
+    "belts": [
+      [1, 1, 52],
+      [21, 40, 56], [41, 60, 62], [61, 80, 66], [81, 100, 70], [101, 120, 73], [121, 140, 77], [141, 160, 81],
+      [161, 180, 84], [181, 200, 88], [201, 220, 92], [221, 240, 96], [241, 260, 100], [261, 280, 104], [281, 300, 108],
+      [301, 330, 112], [331, 360, 118], [361, 390, 124], [391, 420, 130], [421, 450, 136], [451, 480, 141],
+      [481, 510, 147], [511, 540, 153], [541, 570, 159], [571, 600, 165], [601, 640, 171],
+      [641, 680, 179], [681, 720, 187], [721, 760, 195], [761, 800, 202], [801, 840, 210],
+      [841, 880, 218], [881, 920, 226], [921, 960, 233], [961, 1000, 241],
+      [1001, 1050, 250], [1051, 1100, 259], [1101, 1150, 269], [1151, 1200, 279], [1201, 1250, 288],
+      [1251, 1300, 298], [1301, 1350, 308], [1351, 1400, 317], [1401, 1450, 327], [1451, 1500, 337],
+      [1501, 1600, 351], [1601, 1700, 371], [1701, 1800, 390], [1801, 1900, 409], [1901, 2000, 429],
+      [2001, 2100, 448], [2101, 2200, 467], [2201, 2300, 487], [2301, 2400, 506], [2401, 2500, 525],
+      [2501, 2600, 545], [2601, 2700, 564], [2701, 2800, 583], [2801, 2900, 603], [2901, 3000, 622],
+      [3001, 3100, 641], [3201, 3300, 680]
+    ],
+    "mass": {
+      "note": "x = q − reference_t. For x>0: N(d,q) = round(N(d) + d·(above_1·x + above_2·x²)) (§12.3, §12.8), measured at 543–2252 km only. For x<0 (§12.11), with y = −x and s = below_k·(N(d) − below_n0): N(d,q) = round(N(d) − s·min(below_near_a·y, y + below_c)). The first line holds near the reference mass (above about 62.7 t) and has no jump at 68 t; from there down the second one does. N stays an integer in all measured rows but one (ПВ at 27 km, 40 t). The coefficients were fitted on the 30 rows below 68 t of series 2–6 (22 exact, mean error 0.22%, max 1.82%). below_near_a was fitted on the 8 rows of scheme 1 between 60 and 68 t of series 2 and 7 (§12.12): 6 exact against 3 with the former straight line to 60 t, 5 in leave-one-out; at 60 t and below the answers do not change. Not verified above max_checked_t or below min_checked_t.",
+      "reference_t": 68,
+      "below_k": 0.0037,
+      "below_n0": 27,
+      "below_c": 1.7,
+      "below_near_a": 1.32,
+      "above_1_per_km_t": 0.001204,
+      "above_2_per_km_t2": 0.0000631,
+      "min_checked_t": 30,
+      "max_checked_t": 80
+    }
+  },
+
+  "wagons_calibrated": ["универсальный крытый", "универсальный", "крытый", "платформа", "полувагон"],
+
+  "schemes": {
+    "own_wagon": {
+      "note": "Scheme 2 (§12.10): no ПВ. With N = N(d,q) of scheme 1: ЛТ and ГК = round((N − k) × units_c), МЖС = round(N × units_mzhs) − c. Rows are [N at 68 t, k, c]; between rows k and c are interpolated by N and the answer is flagged approximate. Own gondola has the same multipliers as own covered and platform, measured at one point (1100 km, 68 t, §12.11).",
+      "wagons": ["крытый собственный", "собственный крытый", "универсальный крытый собственный", "платформа собственная", "собственная платформа", "полувагон собственный", "собственный полувагон"],
+      "belts": [
+        [56, 12, 5.18], [62, 13, 5.89], [81, 16, 7.60], [104, 18, 9.78], [118, 19, 11.11], [130, 21, 12.15],
+        [159, 24, 14.91], [179, 26, 16.81], [202, 29, 18.99], [233, 32, 21.84], [259, 35, 24.31], [279, 38, 26.11],
+        [351, 46, 32.86], [409, 52, 38.27], [467, 59, 43.68], [487, 61, 45.48], [545, 68, 50.09], [603, 75, 56.31]
+      ]
+    },
+    "tank": {
+      "note": "Tanks (§12.10): per-tonne multiplier r_c = round(T × units_c, decimals_c), charge multiplier = r_c × mass. T = t10 / 10 depends on the belt and not on mass. Rows of t10 are [N at 68 t, t10]; between rows t10 is interpolated by N and the answer is flagged approximate. The scheme follows the cargo group on the GUI tank screen. The GUI note since 22.07.2016 sends own tanks without specialisation to the row 'other cargo', so own tanks are always scheme 20; own_specialised lists the GUI scheme of a specialised own tank, which is not calibrated. Schemes 21, 23, 25 have two measured distances only and are not calibrated.",
+      "wagons": ["цистерна"],
+      "own_wagons": ["цистерна собственная", "собственная цистерна"],
+      "other_scheme": 27,
+      "own_scheme": 20,
+      "mass": {"min_checked_t": 40, "max_checked_t": 68},
+      "groups": [
+        {"name": "нефть и нефтепродукты", "etsng": [201,202,203,204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223,224,225], "etsng_codes": ["22602","22606","22610"], "scheme": 19},
+        {"name": "газы сжиженные, углеводороды", "etsng": [226,488,711,712,713], "scheme": 21, "own_specialised": 22},
+        {"name": "спирты и фенолы", "etsng": [594,721,722], "scheme": 23, "own_specialised": 24},
+        {"name": "скоропортящиеся", "etsng": [551,552,553,554,563,574,584,591,592,595], "scheme": 25, "own_specialised": 26}
+      ],
+      "schemes": {
+        "19": {"t10": [[56,11],[62,13],[81,17],[104,23],[118,26],[130,29],[159,36],[179,41],[202,46],[233,53],[259,60],[279,64],[337,78],[351,82],[409,95],[448,105],[467,109],[487,114],[545,128],[603,141]]},
+        "27": {"t10": [[62,15],[104,28],[118,32],[159,45],[202,58],[233,67],[259,75],[351,103],[409,121],[487,144],[545,162]]},
+        "20": {"t10": [[62,10],[118,22],[159,30],[202,39],[233,46],[259,51],[351,70],[409,82],[487,98],[545,110]], "no_pv": true, "mzhs": {"t10_of": "19", "unit": 0.424}}
+      }
+    }
+  },
+
+  "rate_periods": {
+    "note": "Base rates by shipment date (§12.18, Ltr.Cnf of the Полюс version of 18.12.2026, section $19). The rates in cargoes are those of the first period; later periods use round(rate × factor, 2) for МЖС and ЛТ of both zones, ГК and ПВ do not change. Cargoes with indexed = false keep their rates. The factor 1.235 fits the zone A rates of 12 cargo groups, which Ltr.Cnf shows without decimals, and the zone A and B rates of coal in two calculations of the new Полюс (kzh_oracle_series10.csv: 1100 km = 464966, 2252 km = 873107). Полюс keeps more digits than it shows: the coal ЛТ rates 863.347 and 920.264 are picked inside the ranges that give both the old and the new display (863.35 → 1066.23, 920.26 → 1136.53). The rates of other cargoes may be 0.01 off after indexing. verified = false: no calculation of that period was compared with Полюс, so answers are flagged approximate.",
+    "periods": [
+      {"from": "2026-01-01", "to": "2026-09-20", "factor": {"mzhs": 1, "lt": 1}, "verified": true},
+      {"from": "2026-09-21", "to": "2026-11-30", "factor": {"mzhs": 1.235, "lt": 1}, "verified": false},
+      {"from": "2026-12-01", "to": null, "factor": {"mzhs": 1.235, "lt": 1.235}, "verified": true}
+    ]
+  },
+
+  "pv_base": 3705,
+
+  "zone_split": {
+    "note": "Base rate depends on КЗХ tariff zone; a route is split by km in each zone. Only МЖС and ЛТ are zone-split; ГК and ПВ use full distance. Zone map: §11.2 (A = 2 trunk lines Almaty→Saryagash and Almaty→Kokshetau; B = west beyond Arys(825km), east, all spur branches).",
+    "split_components": ["mzhs", "lt"]
+  },
+
+  "cargoes": [
+    {"name": "Уголь каменный", "etsng": [161], "a": {"mzhs": 937.48, "lt": 863.347, "gk": 1003}, "b": {"mzhs": 884.41, "lt": 920.264}},
+    {"name": "Нефть сырая", "etsng": [201], "a": {"mzhs": 5050.61, "lt": 5996.79, "gk": 3205}, "b": {"mzhs": 4764.78, "lt": 6392.19}},
+    {"name": "Нефтепродукты", "etsng": [211,212,213,214,215,221,222,223,224,225], "etsng_codes": ["22602","22606","22610"], "a": {"mzhs": 3541.75, "lt": 2065.11, "gk": 2550}, "b": {"mzhs": 3341.32, "lt": 2201.28}},
+    {"name": "Сжиженный газ", "etsng": [226], "indexed": false, "a": {"mzhs": 1671.98, "lt": 1082.94, "gk": 784}, "b": {"mzhs": 1577.35, "lt": 1154.34}},
+    {"name": "Грузы кл. (121-122,253-255,301-304)", "etsng": [121,122,253,254,255,301,302,303,304], "a": {"mzhs": 2064.24, "lt": 1346.16, "gk": 1371}, "b": {"mzhs": 1947.43, "lt": 1434.92}},
+    {"name": "Стройгрузы (231-236,251-252,256-268,281)", "etsng": [231,232,233,234,235,236,251,252,256,257,258,259,260,261,262,263,264,265,266,267,268,281], "a": {"mzhs": 2064.24, "lt": 952.08, "gk": 1371}, "b": {"mzhs": 1947.43, "lt": 1014.86}},
+    {"name": "Зерновые", "etsng": [11,12,13,14,15,16,17,18], "a": {"mzhs": 1059.89, "lt": 869.36, "gk": 1049}, "b": {"mzhs": 999.92, "lt": 926.68}},
+    {"name": "Цветные металлы", "etsng": [331,332], "a": {"mzhs": 4236.11, "lt": 2332.84, "gk": 2575}, "b": {"mzhs": 3996.38, "lt": 2486.65}},
+    {"name": "Черные металлы", "etsng": [311,312,313,321,322,323,324], "a": {"mzhs": 3838.86, "lt": 2274.17, "gk": 2575}, "b": {"mzhs": 3621.62, "lt": 2424.12}},
+    {"name": "Лом металлов", "etsng": [316,333], "a": {"mzhs": 3838.86, "lt": 2383.97, "gk": 2575}, "b": {"mzhs": 3621.62, "lt": 2541.17}},
+    {"name": "Глинозем", "etsng": [151], "a": {"mzhs": 2628.79, "lt": 2141.82, "gk": 2242}, "b": {"mzhs": 2480.03, "lt": 2283.04}},
+    {"name": "Табак, махорка", "etsng": [72,517], "a": {"mzhs": 3954.39, "lt": 2356.9, "gk": 2251}, "b": {"mzhs": 3730.6, "lt": 2512.3}},
+    {"name": "Спирт, алкоголь", "etsng": [591,592,593,594], "a": {"mzhs": 2892.06, "lt": 1722.18, "gk": 1696}, "b": {"mzhs": 2728.4, "lt": 1835.73}}
+  ],
+
+  "limitations": [
+    "The GUI prices cargo rows, not codes: codes are mapped by the row labels (§12.9). 22602, 22606, 22610 (226021, 226069, 226106 with the check digit) follow the row '226 021, 069, 106'. Глинозем is only 151060 in the GUI; other 151 codes are not verified.",
+    "Zone split (km in each zone) must be supplied by caller (network topology, not in this model); default = all Zone A.",
+    "Not modelled: Art.13 deduction at border junctions (computed separately by the program, §12.4), ДТЖ concession Шар–Новоустькаменогорск (-151 km).",
+    "Not measured: 2-20 km, 3101-3200 km and above 3300 km; N is interpolated or extrapolated there and the answer is flagged approximate.",
+    "The exact km of belt limits is a hypothesis of the grid: a route within a few km of a limit may fall into the neighbouring belt and is not flagged. The widest brackets around a limit are 27-57, 71-100, 109-137, 367-391 and 639-662 km.",
+    "Mass dependence below 68 t (§12.11) measured at 27-2252 km on 40 and 60 t, at 263-1100 km on 50 t, with one row each at 30 and 65 t (1100 km); short distances on coal only. Scheme 2 below 68 t was measured at 543-2252 km only, and nothing below 27 km was measured below 68 t: the formula is applied there unchecked. Fitted on the same rows: with a distance left out N matches in 17 of 27 pairs of distance and mass and is off by at most 1. One N is about 1.8% at 27-57 km, so answers there can be off by that much. 2252 km, 40 t is +0.23%, 1100 km, 50 t is -0.41%. Above 68 t the correction is measured at 543-2252 km only. Not verified above 80 t or below 30 t. The КТЖ minimum mass norm is not established. Between 60 and 68 t (§12.12) the near line was fitted on 8 rows of scheme 1; it makes scheme 2 at 1445 km, 61 t 0.39% low (was 0.01%), and 466-468 km stay about 0.7% low.",
+    "Series 7 (§12.12) was a blind check of the model before these changes: 24 random shipments, 10 to the tenge, mean error 0.34%, max 2.17%. After it below_near_a, the belt [466, 478] and the scheme 19 row for N=337 were fitted on its rows, so it no longer measures the current model.",
+    "Wagon equivalence (covered = platform = gondola) measured on one route (1100 km, 68 t, coal). Own covered = own platform = own gondola also measured on one route (1100 km, 68 t).",
+    "Schemes 2, 19, 20, 27 (§12.10): T, k and c are per-belt tables, not formulas. They reproduce the measured rows, but between measured belts the error of T reaches about 4% up to 160 km and about 2% from 260 km (leave-one-out). Tank multipliers were checked for proportionality at 40-68 t only and for cargo independence on scheme 19 only. Scheme 2 at 1100 km, 40 t is 0.23% off: ЛТ and ГК follow k = 36 there, not 35.",
+    "Not calibrated: tanks in schemes 21-26 and discharge-class cargo (разрядные, 23/24 in the GUI), which the code cannot detect. Own tanks are priced as scheme 20 with a warning for groups that have a specialised scheme."
+  ]
+}
