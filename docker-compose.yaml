@@ -13,9 +13,10 @@ services:
     networks:
       - networkRMR
     depends_on:
-      - php
-      - postgres
-      - pgadmin
+      php:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
   php:
     container_name: php63
     build:
@@ -28,6 +29,13 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      # php-fpm слушает 9000 (см. zz-docker.conf образа php:8.3-fpm)
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 9000) ? 0 : 1);"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
   postgres:
     container_name: postgres63
     image: postgres:16-alpine
@@ -51,20 +59,30 @@ services:
       - "1500:80"
     env_file:
       - env/pgadmin.env
+    environment:
+      # dpage/pgadmin4 отклоняет email admin@railmaster.local из шаблона env/pgadmin.env.example
+      # как домен специального назначения; разрешаем .local, чтобы pgAdmin стартовал с шаблоном.
+      PGADMIN_CONFIG_ALLOW_SPECIAL_EMAIL_DOMAINS: '["local"]'
     networks:
       - networkRMR
     depends_on:
       - postgres
+  # --- Одноразовые инструменты (профиль "tools"): в обычный "docker compose up" не входят ---
+  # Примеры: docker compose run --rm composer install
+  #          docker compose run --rm node npm run build
+  #          docker compose run --rm artisan migrate --seed
   composer:
     build:
       context: dockerfiles/composer
       dockerfile: composer.Dockerfile
+    profiles: ["tools"]
     volumes:
       - ./src:/var/www/laravel
     networks:
       - networkRMR
   node:
     image: node:20-alpine
+    profiles: ["tools"]
     working_dir: /var/www/laravel
     volumes:
       - ./src:/var/www/laravel
@@ -74,8 +92,12 @@ services:
     build:
       context: dockerfiles/php
       dockerfile: php.Dockerfile
+    profiles: ["tools"]
     volumes:
       - ./src:/var/www/laravel
+    depends_on:
+      postgres:
+        condition: service_healthy
     networks:
       - networkRMR
     entrypoint: ["php", "/var/www/laravel/artisan"]

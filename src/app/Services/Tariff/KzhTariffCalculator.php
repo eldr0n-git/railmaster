@@ -42,6 +42,8 @@ class KzhTariffCalculator
      * @param string|null $wagon      wagon type; see wagons_calibrated and schemes in the model. Null = treated as covered, with a warning.
      * @param float       $mass       wagon load, tonnes (≥ minimum norm)
      * @param int         $kmZoneB    km of the route lying in tariff zone B (base 884.41). 0 = entirely zone A.
+     *                               Зона — это ТОПОЛОГИЯ (магистрали Алматы = зона A; западнее Арыса, восток и
+     *                               ветки = зона B), а не вид тяги; задаётся вызывающим.
      * @param string|null $date       shipment date, Y-m-d; selects the rate period (§12.18). Null = today in Kazakhstan.
      *
      * @return array{status:string,rate:?int,breakdown:array,approximate?:bool,warnings?:list<string>}
@@ -159,6 +161,7 @@ class KzhTariffCalculator
                 'mass_t'        => $mass,
                 'belt_n'        => round($n, 2),
                 'multiplier_m'  => $m['mzhs'],
+                'multipliers'   => $m,
                 'rate_date'     => $date,
                 'rate_period'   => ['from' => $period['from'], 'to' => $period['to']],
                 'base_rates'    => ['zone_a' => $a, 'zone_b' => $b],
@@ -261,11 +264,20 @@ class KzhTariffCalculator
     private function beltMultipliers(float $n): array
     {
         $m = [];
-        foreach ($this->model['multiplier']['units'] as $c => $unit) {
-            $m[$c] = round($n * $unit, $this->model['multiplier']['decimals'][$c]);
+        foreach (array_keys($this->model['multiplier']['units']) as $c) {
+            $m[$c] = $this->beltMultiplier($n, $c);
         }
 
         return $m;
+    }
+
+    /** Множитель одной составляющей: round(N × units_c, decimals_c). */
+    private function beltMultiplier(float $n, string $component): float
+    {
+        return round(
+            $n * $this->model['multiplier']['units'][$component],
+            $this->model['multiplier']['decimals'][$component],
+        );
     }
 
     /**
@@ -276,12 +288,15 @@ class KzhTariffCalculator
     private function ownWagonMultipliers(float $n68, float $n): array
     {
         [[$k, $c], $measured] = $this->beltTable($this->model['schemes']['own_wagon']['belts'], $n68);
-        $reduced = $this->beltMultipliers($n - round($k));
+        // beltMultipliers($n) считаем один раз; для МЖС переиспользуем результат,
+        // а для уменьшенного пояса (N - k) нужны только ЛТ и ГК
+        $base = $this->beltMultipliers($n);
+        $reducedN = $n - round($k);
 
         return [[
-            'mzhs' => round($this->beltMultipliers($n)['mzhs'] - round($c, 2), 2),
-            'lt'   => $reduced['lt'],
-            'gk'   => $reduced['gk'],
+            'mzhs' => round($base['mzhs'] - round($c, 2), 2),
+            'lt'   => $this->beltMultiplier($reducedN, 'lt'),
+            'gk'   => $this->beltMultiplier($reducedN, 'gk'),
         ], $measured];
     }
 
@@ -397,6 +412,39 @@ class KzhTariffCalculator
     {
         return $scheme !== null
             && ($scheme === 1 || $scheme === 2 || isset($this->model['schemes']['tank']['schemes'][$scheme]));
+    }
+
+    /** Справочник групп груза: коды ЕТСНГ и название (для UI и выпадающих списков). */
+    public function cargoGroups(): array
+    {
+        $out = [];
+        foreach ($this->model['cargoes'] as $cargo) {
+            foreach ($cargo['etsng'] as $code) {
+                $out[] = ['etsng' => (string) $code, 'name' => $cargo['name']];
+            }
+        }
+
+        return $out;
+    }
+
+    /** Справочник типов вагона с тарифной схемой (1 — общий парк, 2 — собственный, 19/20/27 — цистерны). */
+    public function wagonTypes(): array
+    {
+        $out = [];
+        foreach ($this->model['wagons_calibrated'] as $w) {
+            $out[] = ['name' => $w, 'scheme' => 1];
+        }
+        foreach ($this->model['schemes']['own_wagon']['wagons'] as $w) {
+            $out[] = ['name' => $w, 'scheme' => 2];
+        }
+        foreach ($this->model['schemes']['tank']['wagons'] as $w) {
+            $out[] = ['name' => $w, 'scheme' => null];
+        }
+        foreach ($this->model['schemes']['tank']['own_wagons'] as $w) {
+            $out[] = ['name' => $w, 'scheme' => null];
+        }
+
+        return $out;
     }
 
     private function knownWagons(): array

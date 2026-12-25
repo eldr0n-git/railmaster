@@ -1,0 +1,1195 @@
+# RailMaster API — спецификация OpenAPI 3.1
+# Канонический файл: docs/openapi.yaml
+# Копия для отдачи статикой: src/public/openapi.yaml
+#   → http://localhost:8063/openapi.yaml (nginx) и http://localhost:8063/api/openapi (Laravel).
+# Копии должны быть идентичны. Примеры ответов сняты с работающего docker-стенда.
+openapi: 3.1.0
+info:
+  title: RailMaster — API тарифов КТЖ (КЗХ-2004)
+  version: 1.0.0
+  summary: Реконструкция тарифного движка LTR32 «Полюс-2026» (VtkTb.Dll)
+  description: |
+    REST API расчёта провозной платы по территории Казахстана (КЗХ-2004,
+    Прейскурант 10-01, издание 2004 г.) — реконструкция движка программы LTR32
+    «Полюс-2026»: VtkTb.Dll (NET_KZHDIST, TARIFFKZH2004_GK/MZS/LT/PV),
+    таблицы KzhMzs.Dat, ставки Ltr.Cnf, атлас станций LtrA.Dat.
+
+    Это реконструкция, а не гарантированный дубликат оригинала. Формулы
+    восстановлены по дизассемблеру и сверены с оракулом GUI на 328 строках;
+    вне проверенного диапазона (расстояния, массы, схемы вагонов) ответ может
+    расходиться с «Полюсом». Признак приблизительности ответа — поле
+    approximate и массив warnings.
+
+    Все ответы — JSON в UTF-8. Для ошибок валидации (HTTP 422) передавайте
+    заголовок Accept: application/json, иначе Laravel вернёт 302-редирект
+    вместо JSON.
+
+    Спецификация отдаётся статикой: GET /openapi.yaml (nginx) и
+    GET /api/openapi (этот же документ через Laravel). Пояснения к движку —
+    в docs/06_TARIFF_ENGINE.md.
+  license:
+    name: Proprietary
+servers:
+  - url: http://localhost:8063
+    description: Локальный docker-стенд (контейнер nginx63, порт 8063)
+tags:
+  - name: Станции
+    description: Справочник станций и проверка кодов ЕСР
+  - name: Расчёт
+    description: Расстояния, маршрут по сети КЗХ и провозная плата
+  - name: Документация
+    description: Машиночитаемая спецификация API
+paths:
+  /api/tariff/stations:
+    get:
+      tags: [Станции]
+      operationId: listStations
+      summary: Станции КТЖ с тарифными поясами
+      description: |
+        Все станции таблицы kzh_stations (30 станций — узлы тарифной модели
+        КТЖ из distance_kzh.json), упорядоченные по коду. Для каждой станции:
+        5-значный внутренний код, 6-значный код ЕСР с контрольным разрядом и
+        номер тарифного пояса (1..23).
+      responses:
+        '200':
+          description: Список станций
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StationsResponse'
+              example:
+                ok: true
+                stations:
+                  - {code: 66200, esr: 662002, zone: 1}
+                  - {code: 66290, esr: 662905, zone: 15}
+                  - {code: 66340, esr: 663404, zone: 17}
+  /api/tariff/cargos:
+    get:
+      tags: [Справочники]
+      operationId: listCargoes
+      summary: Группы груза с откалиброванной ставкой
+      description: |
+        Справочник калиброванных групп ЕТСНГ: код (первые 5 знаков, без контрольного
+        разряда) и название группы. Любой из этих кодов можно передавать в
+        /api/tariff/calculate как cargo_etsng.
+      responses:
+        '200':
+          description: Список групп груза
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CargoesResponse'
+              example:
+                ok: true
+                cargoes:
+                  - {etsng: '161', name: 'Уголь каменный'}
+                  - {etsng: '226', name: 'Нефтепродукты'}
+                  - {etsng: '331', name: 'Зерновые'}
+  /api/tariff/wagons:
+    get:
+      tags: [Справочники]
+      operationId: listWagons
+      summary: Типы вагона с тарифной схемой
+      description: |
+        Типы вагона, для которых откалибрована ставка, и их схема:
+        1 — общий парк (крытый, платформа, полувагон), 2 — собственный парк,
+        null — цистерна (схема 19/20/27 выбирается по группе груза).
+      responses:
+        '200':
+          description: Список типов вагона
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WagonsResponse'
+              example:
+                ok: true
+                wagons:
+                  - {name: 'крытый', scheme: 1}
+                  - {name: 'платформа', scheme: 1}
+                  - {name: 'крытый собственный', scheme: 2}
+                  - {name: 'цистерна', scheme: null}
+  /api/tariff/stations/search:
+    get:
+      tags: [Станции]
+      operationId: searchStations
+      summary: Поиск станций по атласу (код ЕСР или название)
+      description: |
+        Поиск по полному атласу станций (таблица stations, 9111 записей).
+        Если в запросе преобладают цифры — поиск по префиксу 6-значного кода
+        ЕСР; иначе — по префиксу названия (регистронезависимо, LOWER(name) LIKE
+        с экранированием % и _).
+        Возвращается не более 20 совпадений. Строки короче 2 символов
+        игнорируются — возвращается пустой список.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Строка поиска (минимум 2 символа) — код ЕСР или название станции.
+          schema:
+            type: string
+          example: Алма
+      responses:
+        '200':
+          description: Найденные станции (до 20) или пустой список
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StationSearchResponse'
+              examples:
+                по_названию:
+                  summary: 'q=Алма — поиск по префиксу названия'
+                  value:
+                    ok: true
+                    stations:
+                      - {esr: '700007', name: 'Алматы I', city: 'Алматы', type: 'г'}
+                      - {esr: '700100', name: 'Алматы II', city: 'Алматы', type: 'г'}
+                по_коду:
+                  summary: 'q=700 — поиск по префиксу кода ЕСР'
+                  value:
+                    ok: true
+                    stations:
+                      - {esr: '700007', name: 'Алматы I', city: 'Алматы', type: 'г'}
+                      - {esr: '700100', name: 'Алматы II', city: 'Алматы', type: 'г'}
+                      - {esr: '700204', name: 'Медеу', city: null, type: null}
+                короткий_запрос:
+                  summary: 'q=А — короче 2 символов'
+                  value:
+                    ok: true
+                    stations: []
+  /api/tariff/stations/{esr}/check:
+    get:
+      tags: [Станции]
+      operationId: checkStation
+      summary: Проверка кода ЕСР станции
+      description: |
+        Проверяет контрольный разряд 6-значного кода ЕСР (сумма цифр с весами
+        1..5 по модулю 11; при остатке 10 — веса 3..7; при снова 10 → 0) и
+        наличие кода в атласе станций. Нецифровые символы отбрасываются,
+        число дополняется ведущими нулями до 6 знаков.
+      parameters:
+        - name: esr
+          in: path
+          required: true
+          description: Код ЕСР станции (6 цифр, например 700007).
+          schema:
+            type: string
+          example: '700007'
+      responses:
+        '200':
+          description: Результат проверки (код 200 возвращается и для невалидного кода)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StationCheckResponse'
+              examples:
+                valid:
+                  summary: Код корректен и есть в атласе
+                  value:
+                    ok: true
+                    esr: '700007'
+                    check_digit_valid: true
+                    in_atlas: true
+                    name: 'Алматы I'
+                    city: 'Алматы'
+                invalid:
+                  summary: Неверный контрольный разряд, кода нет в атласе
+                  value:
+                    ok: true
+                    esr: '700009'
+                    check_digit_valid: false
+                    in_atlas: false
+                    name: null
+                    city: null
+  /api/tariff/distance:
+    post:
+      tags: [Расчёт]
+      operationId: calculateDistance
+      summary: Тарифное расстояние между станциями по матрице поясов
+      description: |
+        Расстояние по матрице тарифных поясов из VtkTb.Dll NET_KZHDIST
+        (23 пояса, 30 станций КТЖ). Коды станций — 6-значные ЕСР или
+        5-значные внутренние (коды из GET /api/tariff/stations). Для станций
+        одного пояса расстояние равно 0. Принимается JSON
+        (Content-Type: application/json); форма
+        application/x-www-form-urlencoded также работает.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DistanceRequest'
+            example:
+              from: 66200
+              to: 69380
+      responses:
+        '200':
+          description: Расстояние и тарифные пояса станций
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DistanceResponse'
+              example:
+                ok: true
+                distance: 1200
+                zone_from: 1
+                zone_to: 23
+        '422':
+          description: |
+            Станция не найдена в таблице поясов (error=station_not_found)
+            либо ошибка валидации запроса (формат Laravel).
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/StationNotFoundError'
+                  - $ref: '#/components/schemas/ValidationError'
+              examples:
+                station_not_found:
+                  summary: Станции нет в таблице поясов
+                  value:
+                    ok: false
+                    error: station_not_found
+                validation:
+                  summary: Ошибка валидации (from не integer, to не передан)
+                  value:
+                    message: 'The from field must be an integer. (and 1 more error)'
+                    errors:
+                      from: ['The from field must be an integer.']
+                      to: ['The to field is required.']
+  /api/tariff/route:
+    post:
+      tags: [Расчёт]
+      operationId: calculateRoute
+      summary: Маршрут между станциями по сети КЗХ
+      description: |
+        Кратчайший путь по сети узлов КЗХ (kzh_network.json: 494 узла,
+        500 рёбер). Возвращает тарифное расстояние km и его разбиение по виду
+        тяги: km_e — под электрической тягой, km_t — под тепловозной
+        (тепловозная часть оплачивается по базовым ставкам зоны B). Станции
+        задаются кодами ЕСР; число дополняется ведущими нулями до 6 знаков.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RouteRequest'
+            example:
+              from: 700007
+              to: 703700
+      responses:
+        '200':
+          description: Маршрут найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RouteResponse'
+              example:
+                ok: true
+                km: 27
+                km_e: 27
+                km_t: 0
+                traction_assumed: false
+                path: ['700007', '703908', '703804', '703700']
+                path_names: ['Алматы I', 'Бурундай', 'Аксенгер (рзд)', 'Чемолган']
+        '422':
+          description: |
+            Станции нет в сети узлов КЗХ (error=station_not_in_network,
+            в missing перечислены отсутствующие коды ЕСР) или ошибка валидации.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/StationNotInNetworkError'
+                  - $ref: '#/components/schemas/ValidationError'
+              examples:
+                station_not_in_network:
+                  summary: Станция не входит в сеть узлов
+                  value:
+                    ok: false
+                    error: station_not_in_network
+                    missing: ['999999']
+  /api/tariff/calculate:
+    post:
+      tags: [Расчёт]
+      operationId: calculateRate
+      summary: Провозная плата (МЖС + ЛТ + ГК + ПВ)
+      description: |
+        Расчёт провозной платы по КЗХ-2004: ставка за вагон =
+        МЖС + ЛТ + ГК + ПВ (тенге, без НДС), НДС 16 %, ставка за тонну =
+        ставка за вагон / масса. Расстояние берётся из поля distance либо
+        вычисляется по сети КЗХ из from/to (тогда км зоны B = тепловозная
+        часть маршрута km_t). Если расстояние не задано и маршрут не
+        строится — HTTP 422 с error=distance_required.
+
+        Поле status в ответе 200:
+          * ok — ставка рассчитана (rate — целое число тенге);
+          * cargo_unmapped — код груза не сопоставлен с калиброванной группой;
+          * wagon_not_calibrated — схема вагона/груза не откалибрована;
+          * date_not_covered — для даты нет периода ставок.
+        В последних трёх случаях rate=null, а breakdown содержит пояснение.
+        Поле approximate=true означает, что использована интерполяция или
+        данные вне проверенного диапазона (подробности в warnings).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalculateRequest'
+            examples:
+              ручное_расстояние:
+                summary: 1100 км, уголь ЕТСНГ 16101, крытый вагон, 68 т, 01.01.2026
+                value:
+                  distance: 1100
+                  cargo_etsng: '16101'
+                  wagon: крытый
+                  mass: 68
+                  km_zone_b: 0
+                  date: '2026-01-01'
+              маршрут_по_сети:
+                summary: Алматы I → Чемолган (27 км) по сети КЗХ
+                value:
+                  from: 700007
+                  to: 703700
+                  cargo_etsng: '16101'
+                  mass: 68
+                  date: '2026-01-01'
+      responses:
+        '200':
+          description: Результат расчёта (см. status в схеме ответа)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalculateResponse'
+              examples:
+                ручное_расстояние:
+                  summary: 'status=ok, 1100 км, уголь, крытый, 68 т, 01.01.2026 — 409 529 ₸/вагон без НДС'
+                  value:
+                    ok: true
+                    distance: 1100
+                    distance_source: manual
+                    route: null
+                    mass: 68
+                    status: ok
+                    rate: 409529
+                    approximate: false
+                    warnings: []
+                    breakdown:
+                      distance_km: 1100
+                      km_zone_a: 1100
+                      km_zone_b: 0
+                      cargo: Уголь каменный
+                      cargo_etsng: '16101'
+                      wagon: крытый
+                      scheme: 1
+                      mass_t: 68
+                      belt_n: 259
+                      multiplier_m: 142.22
+                      rate_date: '2026-01-01'
+                      rate_period:
+                        from: '2026-01-01'
+                        to: '2026-09-20'
+                      base_rates:
+                        zone_a: {mzhs: 937.48, lt: 863.35, gk: 1003}
+                        zone_b: {mzhs: 884.41, lt: 920.26}
+                      components: {mzhs: 133328, lt: 102575, gk: 3455, pv: 170171}
+                      per_wagon_no_vat: 409529
+                      per_wagon_with_vat: 475053.64
+                      per_tonne_no_vat: 6022.49
+                      per_tonne_with_vat: 6986.08
+                      currency: KZT
+                      note: 'Реконструкция TARIFFKZH2004_GK: МЖС+ЛТ+ГК+ПВ, ступенчатый множитель. Зона B задаётся kmZoneB (по умолчанию весь путь — зона A).'
+                маршрут_по_сети:
+                  summary: 'status=ok, distance_source=network, 27 км, 68 т, тип вагона не указан'
+                  value:
+                    ok: true
+                    distance: 27
+                    distance_source: network
+                    route:
+                      km: 27
+                      km_e: 27
+                      km_t: 0
+                      traction_assumed: false
+                      path: ['700007', '703908', '703804', '703700']
+                      path_names: ['Алматы I', 'Бурундай', 'Аксенгер (рзд)', 'Чемолган']
+                    mass: 68
+                    status: ok
+                    rate: 88545
+                    approximate: false
+                    warnings:
+                      - 'Тип вагона не указан: расчёт как для крытого вагона.'
+                    breakdown:
+                      distance_km: 27
+                      km_zone_a: 27
+                      km_zone_b: 0
+                      cargo: Уголь каменный
+                      cargo_etsng: '16101'
+                      wagon: null
+                      scheme: 1
+                      mass_t: 68
+                      belt_n: 56
+                      multiplier_m: 30.75
+                      rate_date: '2026-01-01'
+                      rate_period:
+                        from: '2026-01-01'
+                        to: '2026-09-20'
+                      base_rates:
+                        zone_a: {mzhs: 937.48, lt: 863.35, gk: 1003}
+                        zone_b: {mzhs: 884.41, lt: 920.26}
+                      components: {mzhs: 28828, lt: 22179, gk: 747, pv: 36791}
+                      per_wagon_no_vat: 88545
+                      per_wagon_with_vat: 102712.2
+                      per_tonne_no_vat: 1302.13
+                      per_tonne_with_vat: 1510.47
+                      currency: KZT
+                      note: 'Реконструкция TARIFFKZH2004_GK: МЖС+ЛТ+ГК+ПВ, ступенчатый множитель. Зона B задаётся kmZoneB (по умолчанию весь путь — зона A).'
+                cargo_unmapped:
+                  summary: 'status=cargo_unmapped — код груза не сопоставлен'
+                  value:
+                    ok: true
+                    distance: 1100
+                    distance_source: manual
+                    route: null
+                    mass: 68
+                    status: cargo_unmapped
+                    rate: null
+                    breakdown:
+                      distance_km: 1100
+                      cargo_etsng: '99999'
+                      known_groups:
+                        - Уголь каменный
+                        - Нефть сырая
+                        - Нефтепродукты
+                        - Сжиженный газ
+                        - 'Грузы кл. (121-122,253-255,301-304)'
+                        - 'Стройгрузы (231-236,251-252,256-268,281)'
+                        - Зерновые
+                        - Цветные металлы
+                        - Черные металлы
+                        - Лом металлов
+                        - Глинозем
+                        - 'Табак, махорка'
+                        - 'Спирт, алкоголь'
+                      note: 'Код груза не сопоставлен с калиброванной группой ЕТСНГ. Укажите cargo_etsng из известных групп.'
+                wagon_not_calibrated:
+                  summary: 'status=wagon_not_calibrated — схема вагона не откалибрована'
+                  value:
+                    ok: true
+                    distance: 1100
+                    distance_source: manual
+                    route: null
+                    mass: 68
+                    status: wagon_not_calibrated
+                    rate: null
+                    breakdown:
+                      distance_km: 1100
+                      wagon: рефрижератор
+                      scheme: null
+                      known_wagons:
+                        - универсальный крытый
+                        - универсальный
+                        - крытый
+                        - платформа
+                        - полувагон
+                        - крытый собственный
+                        - собственный крытый
+                        - универсальный крытый собственный
+                        - платформа собственная
+                        - собственная платформа
+                        - полувагон собственный
+                        - собственный полувагон
+                        - цистерна
+                        - цистерна собственная
+                        - собственная цистерна
+                      note: 'Для этого типа вагона или этого груза в цистерне ставка не откалибрована: откалиброваны схемы 1, 2, 19, 20 и 27.'
+                date_not_covered:
+                  summary: 'status=date_not_covered — для даты нет ставок'
+                  value:
+                    ok: true
+                    distance: 1100
+                    distance_source: manual
+                    route: null
+                    mass: 68
+                    status: date_not_covered
+                    rate: null
+                    breakdown:
+                      distance_km: 1100
+                      rate_date: '2025-12-31'
+                      note: 'Для этой даты нет ставок: тариф известен с 2026-01-01.'
+        '422':
+          description: |
+            Расстояние не определено (error=distance_required: не передан
+            distance и не построен маршрут по сети) либо ошибка валидации.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/DistanceRequiredError'
+                  - $ref: '#/components/schemas/ValidationError'
+              examples:
+                distance_required:
+                  summary: Станции назначения нет в сети, distance не передан
+                  value:
+                    ok: false
+                    error: distance_required
+                    missing: ['999999']
+                    hint: 'Станции нет в сети узлов КЗХ — укажите расстояние (км) и км в зоне B вручную.'
+                validation:
+                  summary: Не передан обязательный mass
+                  value:
+                    message: 'The mass field is required.'
+                    errors:
+                      mass: ['The mass field is required.']
+  /api/openapi:
+    get:
+      tags: [Документация]
+      operationId: getOpenApiSpecification
+      summary: Спецификация OpenAPI 3.1 (YAML)
+      description: |
+        Отдаёт копию этого документа из public/openapi.yaml (маршрут Laravel
+        GET /api/openapi). Та же спецификация доступна статикой через nginx:
+        GET /openapi.yaml. Канонический файл — docs/openapi.yaml.
+      responses:
+        '200':
+          description: Документ OpenAPI 3.1 в формате YAML
+          content:
+            application/yaml:
+              schema:
+                type: string
+components:
+  schemas:
+    CargoesResponse:
+      type: object
+      required: [ok, cargoes]
+      properties:
+        ok: {type: boolean}
+        cargoes:
+          type: array
+          description: Калиброванные группы груза.
+          items:
+            type: object
+            required: [etsng, name]
+            properties:
+              etsng:
+                type: string
+                description: Код ЕТСНГ (первые 5 знаков, без контрольного разряда).
+                examples: ['161']
+              name:
+                type: string
+                description: Название группы груза.
+                examples: ['Уголь каменный']
+    WagonsResponse:
+      type: object
+      required: [ok, wagons]
+      properties:
+        ok: {type: boolean}
+        wagons:
+          type: array
+          description: Типы вагона с тарифной схемой.
+          items:
+            type: object
+            required: [name, scheme]
+            properties:
+              name:
+                type: string
+                description: Название типа вагона.
+                examples: ['крытый']
+              scheme:
+                type: integer
+                nullable: true
+                description: |
+                  Тарифная схема: 1 — общий парк, 2 — собственный парк,
+                  null — цистерна (конкретная схема выбирается по группе груза).
+                examples: [1]
+    KzhStation:
+      type: object
+      description: Станция тарифной модели КТЖ (таблица kzh_stations).
+      required: [code, esr, zone]
+      properties:
+        code:
+          type: integer
+          description: 5-значный внутренний код станции КТЖ.
+          examples: [66200]
+        esr:
+          type: integer
+          description: 6-значный код ЕСР (5 цифр + контрольный разряд).
+          examples: [662002]
+        zone:
+          type: integer
+          minimum: 1
+          maximum: 23
+          description: Номер тарифного пояса (1..23).
+          examples: [1]
+    StationsResponse:
+      type: object
+      required: [ok, stations]
+      properties:
+        ok:
+          type: boolean
+          const: true
+          description: Признак успешного ответа (всегда true).
+        stations:
+          type: array
+          description: Станции КТЖ с тарифными поясами (30 записей).
+          items:
+            $ref: '#/components/schemas/KzhStation'
+    AtlasStation:
+      type: object
+      description: Станция из полного атласа (таблица stations, 9111 записей).
+      required: [esr, name, city, type]
+      properties:
+        esr:
+          type: string
+          pattern: '^[0-9]{6}$'
+          description: 6-значный код ЕСР (строка с ведущими нулями).
+          examples: ['700007']
+        name:
+          type: string
+          description: Название станции.
+          examples: ['Алматы I']
+        city:
+          type: [string, 'null']
+          description: Узел/город станции или null.
+          examples: ['Алматы']
+        type:
+          type: [string, 'null']
+          description: |
+            Тип станции из исходного атласа (встречаются «г», «п», «с»,
+            пустая строка, а также единичные артефакты разбора LtrA.Dat).
+          examples: ['г']
+    StationSearchResponse:
+      type: object
+      required: [ok, stations]
+      properties:
+        ok:
+          type: boolean
+          const: true
+          description: Признак успешного ответа (всегда true).
+        stations:
+          type: array
+          maxItems: 20
+          description: Найденные станции (не более 20).
+          items:
+            $ref: '#/components/schemas/AtlasStation'
+    StationCheckResponse:
+      type: object
+      required: [ok, esr, check_digit_valid, in_atlas, name, city]
+      properties:
+        ok:
+          type: boolean
+          const: true
+          description: Признак успешного ответа (всегда true).
+        esr:
+          type: string
+          description: Код, переданный в запросе (эхо).
+        check_digit_valid:
+          type: boolean
+          description: Контрольный разряд 6-значного кода ЕСР корректен.
+        in_atlas:
+          type: boolean
+          description: Код найден в атласе станций.
+        name:
+          type: [string, 'null']
+          description: Название станции из атласа или null.
+        city:
+          type: [string, 'null']
+          description: Узел/город станции или null.
+    DistanceRequest:
+      type: object
+      required: [from, to]
+      properties:
+        from:
+          type: integer
+          description: Код станции отправления — 5-значный внутренний или 6-значный ЕСР.
+          examples: [66200]
+        to:
+          type: integer
+          description: Код станции назначения — 5-значный внутренний или 6-значный ЕСР.
+          examples: [69380]
+        mode:
+          type: [integer, 'null']
+          default: 1
+          description: |
+            Режим NET_KZHDIST (необязательный). 1 — обычный расчёт; 2 — пограничный:
+            пояса 18 и 19 не находятся (station_not_found), для станции 69370 при
+            расстоянии ≥ 6 км вычитается 6 км, для пар поясов (8,10) и (10,20)
+            расстояние 1385 км заменяется на 1382 км. Прочие значения обрабатываются
+            как режим 1. Спец-коды (включая 68871) исключаются в обоих режимах.
+    DistanceResponse:
+      type: object
+      required: [ok, distance, zone_from, zone_to]
+      properties:
+        ok:
+          type: boolean
+          const: true
+          description: Признак успешного ответа (всегда true).
+        distance:
+          type: integer
+          description: Тарифное расстояние, км (0 — станции в одном поясе).
+        zone_from:
+          type: integer
+          minimum: 1
+          maximum: 23
+          description: Тарифный пояс станции отправления.
+        zone_to:
+          type: integer
+          minimum: 1
+          maximum: 23
+          description: Тарифный пояс станции назначения.
+    RouteRequest:
+      type: object
+      required: [from, to]
+      properties:
+        from:
+          type: integer
+          description: Код ЕСР станции отправления (число; дополняется ведущими нулями до 6 знаков).
+          examples: [700007]
+        to:
+          type: integer
+          description: Код ЕСР станции назначения (число; дополняется ведущими нулями до 6 знаков).
+          examples: [703700]
+    Route:
+      type: object
+      description: Маршрут по сети узлов КЗХ (kzh_network.json).
+      required: [km, km_e, km_t, traction_assumed, path, path_names]
+      properties:
+        km:
+          type: integer
+          description: Тарифное расстояние (кратчайший путь), км.
+        km_e:
+          type: integer
+          description: Км под электрической тягой.
+        km_t:
+          type: integer
+          description: Км под тепловозной тягой (km − km_e); оплачиваются по базе зоны B.
+        traction_assumed:
+          type: boolean
+          description: true, если вид тяги хотя бы на одном ребре выведен по допущению (km_t может быть неточным).
+        path:
+          type: array
+          description: Узлы маршрута (коды ЕСР).
+          items:
+            type: string
+        path_names:
+          type: array
+          description: Названия узлов маршрута.
+          items:
+            type: string
+    RouteResponse:
+      allOf:
+        - type: object
+          required: [ok]
+          properties:
+            ok:
+              type: boolean
+              const: true
+              description: Признак успешного ответа (всегда true).
+        - $ref: '#/components/schemas/Route'
+    ValidationError:
+      type: object
+      description: Стандартная ошибка валидации Laravel (HTTP 422; требуется заголовок Accept; application/json).
+      required: [message, errors]
+      properties:
+        message:
+          type: string
+          description: Текст первой ошибки валидации.
+          examples: ['The mass field is required.']
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    StationNotFoundError:
+      type: object
+      description: Станция отсутствует в таблице поясов кодов КТЖ (HTTP 422).
+      required: [ok, error]
+      properties:
+        ok:
+          type: boolean
+          const: false
+          description: Признак неуспешного ответа (всегда false).
+        error:
+          type: string
+          const: station_not_found
+          description: Код ошибки — станция не найдена.
+    StationNotInNetworkError:
+      type: object
+      description: Станции нет в сети узлов КЗХ (HTTP 422).
+      required: [ok, error, missing]
+      properties:
+        ok:
+          type: boolean
+          const: false
+          description: Признак неуспешного ответа (всегда false).
+        error:
+          type: string
+          const: station_not_in_network
+          description: Код ошибки — станции нет в сети узлов КЗХ.
+        missing:
+          type: array
+          description: Коды ЕСР станций, которых нет в сети.
+          items:
+            type: string
+          examples: [['999999']]
+    DistanceRequiredError:
+      type: object
+      description: Не удалось определить расстояние — не передан distance и не построен маршрут по сети КЗХ (HTTP 422).
+      required: [ok, error, missing, hint]
+      properties:
+        ok:
+          type: boolean
+          const: false
+          description: Признак неуспешного ответа (всегда false).
+        error:
+          type: string
+          const: distance_required
+          description: Код ошибки — расстояние не определено.
+        missing:
+          type: array
+          description: Коды ЕСР станций, которых нет в сети (пусто, если станции не переданы).
+          items:
+            type: string
+        hint:
+          type: string
+          description: Подсказка, какие поля указать в запросе.
+    CalculateRequest:
+      type: object
+      required: [mass]
+      properties:
+        distance:
+          type: integer
+          minimum: 1
+          description: Тарифное расстояние, км. Если не задано — вычисляется по сети КЗХ из from/to.
+          examples: [1100]
+        from:
+          type: integer
+          description: Код станции отправления (ЕСР) для маршрута по сети КЗХ.
+          examples: [700007]
+        to:
+          type: integer
+          description: Код станции назначения (ЕСР) для маршрута по сети КЗХ.
+          examples: [689503]
+        cargo_etsng:
+          type: string
+          description: |
+            Код груза ЕТСНГ (не менее 3 цифр, можно с контрольным разрядом).
+            Сопоставляется с 13 калиброванными группами; точные 5-значные
+            коды (22602, 22606, 22610) имеют приоритет над группой из первых
+            3 цифр. Неизвестный код даёт status=cargo_unmapped.
+          examples: ['16101']
+        wagon:
+          type: string
+          description: |
+            Тип вагона. Калиброваны:
+              * схема 1 (общий парк): «универсальный крытый», «универсальный»,
+                «крытый», «платформа», «полувагон»;
+              * схема 2 (собственный парк, без ПВ): «крытый собственный»,
+                «собственный крытый», «универсальный крытый собственный»,
+                «платформа собственная», «собственная платформа», «полувагон
+                собственный», «собственный полувагон»;
+              * «цистерна»: схема по группе груза — 19 для нефти и
+                нефтепродуктов (201–225, коды 22602/22606/22610), 27 для
+                остальных грузов; для газов (226, 488, 711–713), спиртов
+                (594, 721, 722) и скоропортящихся (551–554, 563, 574, 584,
+                591, 592, 595) схема 21/23/25 не откалибрована →
+                status=wagon_not_calibrated;
+              * «цистерна собственная», «собственная цистерна»: схема 20 без ПВ
+                (для групп со специализированной цистерной добавляется
+                предупреждение).
+            Если поле не указано — расчёт как для крытого вагона (схема 1) с
+            предупреждением. Прочие типы (например, «рефрижератор») дают
+            status=wagon_not_calibrated.
+          examples: ['крытый']
+        mass:
+          type: number
+          minimum: 0.1
+          description: Масса груза в вагоне, т. Проверенный диапазон 30–80 т (схемы 1/2), цистерны — 40–68 т.
+          examples: [68]
+        km_zone_b:
+          type: integer
+          minimum: 0
+          default: 0
+          description: |
+            Км пути в тарифной зоне B (базы 884.41/920.26 против 937.48/863.35
+            зоны A для угля); 0 — весь путь в зоне A. Зона — это топология
+            (магистрали Алматы = зона A; западнее Арыса, восток и ветки = зона B),
+            а не вид тяги. Если поле не задано, а расстояние взято из сети КЗХ,
+            зона B оценивается по неэлектрифицированной части маршрута (km_t) —
+            это аппроксимация, совпадающая с расчётом Полюса на эталонных
+            маршрутах; точное значение задаётся этим полем.
+          examples: [0]
+        date:
+          type: string
+          format: date
+          description: |
+            Дата отправления Y-m-d; выбирает период ставок. По умолчанию —
+            сегодняшняя дата в Казахстане (Asia/Almaty).
+          examples: ['2026-01-01']
+    RatePeriod:
+      type: object
+      description: Период действия базовых ставок.
+      required: [from, to]
+      properties:
+        from:
+          type: string
+          format: date
+          description: Начало периода (включительно).
+        to:
+          type: [string, 'null']
+          format: date
+          description: Конец периода (включительно) или null — период без верхней границы.
+    BaseRates:
+      type: object
+      description: 'Базовые ставки периода (тенге) по зонам: только МЖС и ЛТ делятся по зонам, ГК и ПВ — нет.'
+      required: [zone_a, zone_b]
+      properties:
+        zone_a:
+          type: object
+          required: [mzhs, lt, gk]
+          properties:
+            mzhs: {type: number}
+            lt: {type: number}
+            gk: {type: number}
+        zone_b:
+          type: object
+          required: [mzhs, lt]
+          properties:
+            mzhs: {type: number}
+            lt: {type: number}
+    RateComponents:
+      type: object
+      description: Составляющие ставки за вагон, тенге без НДС (целые числа).
+      required: [mzhs, lt, gk, pv]
+      properties:
+        mzhs: {type: integer, description: Магистральная составляющая.}
+        lt: {type: integer, description: Локомотивно-тяговая составляющая.}
+        gk: {type: integer, description: Грузовая/коммерческая составляющая.}
+        pv: {type: integer, description: Вагонная составляющая (0 для собственного парка).}
+    BreakdownOk:
+      type: object
+      description: Разбивка ставки при status=ok.
+      required:
+        - distance_km
+        - km_zone_a
+        - km_zone_b
+        - cargo
+        - cargo_etsng
+        - wagon
+        - scheme
+        - mass_t
+        - belt_n
+        - multiplier_m
+        - rate_date
+        - rate_period
+        - base_rates
+        - components
+        - per_wagon_no_vat
+        - per_wagon_with_vat
+        - per_tonne_no_vat
+        - per_tonne_with_vat
+        - currency
+        - note
+      properties:
+        distance_km:
+          type: integer
+          description: Тарифное расстояние, км.
+        km_zone_a:
+          type: integer
+          description: Км в зоне A.
+        km_zone_b:
+          type: integer
+          description: Км в зоне B.
+        cargo:
+          type: string
+          description: Название калиброванной группы груза.
+        cargo_etsng:
+          type: [string, 'null']
+          description: Код ЕТСНГ, как передан в запросе.
+        wagon:
+          type: [string, 'null']
+          description: Тип вагона, как передан в запросе.
+        scheme:
+          type: integer
+          enum: [1, 2, 19, 20, 27]
+          description: Тарифная схема вагона (1 — крытый/платформа/полувагон общего парка; 2 — собственный; 19/20/27 — цистерны).
+        mass_t:
+          type: number
+          description: Масса, т.
+        belt_n:
+          type: number
+          description: Номер тарифного пояса N(d,q) после поправки на массу.
+        multiplier_m:
+          type: number
+          description: Множитель МЖС (по нему считаются и остальные составляющие по своим unit).
+        multipliers:
+          type: object
+          description: Множители всех составляющих после поправок (МЖС, ЛТ, ГК, ПВ).
+          additionalProperties: {type: number}
+          examples: [{mzhs: 142.22, lt: 118.81, gk: 3.45, pv: 45.93}]
+        rate_date:
+          type: string
+          format: date
+          description: Дата расчёта (переданная или сегодня в Казахстане).
+        rate_period:
+          $ref: '#/components/schemas/RatePeriod'
+        base_rates:
+          $ref: '#/components/schemas/BaseRates'
+        components:
+          $ref: '#/components/schemas/RateComponents'
+        per_wagon_no_vat:
+          type: integer
+          description: Ставка за вагон, тенге без НДС (равна rate).
+        per_wagon_with_vat:
+          type: number
+          description: Ставка за вагон с НДС 16 %.
+        per_tonne_no_vat:
+          type: [number, 'null']
+          description: Ставка за тонну без НДС (round(per_wagon_no_vat / mass, 2)).
+        per_tonne_with_vat:
+          type: [number, 'null']
+          description: Ставка за тонну с НДС.
+        currency:
+          type: string
+          const: KZT
+          description: Валюта ставок — тенге.
+        note:
+          type: string
+          description: Пояснение к модели расчёта.
+    BreakdownCargoUnmapped:
+      type: object
+      description: Разбивка при status=cargo_unmapped.
+      required: [distance_km, cargo_etsng, known_groups, note]
+      properties:
+        distance_km: {type: integer, description: 'Тарифное расстояние, км.'}
+        cargo_etsng: {type: [string, 'null'], description: 'Код ЕТСНГ, как передан в запросе.'}
+        known_groups:
+          type: array
+          description: Названия известных калиброванных групп грузов.
+          items: {type: string}
+        note: {type: string, description: 'Пояснение для пользователя.'}
+    BreakdownWagonNotCalibrated:
+      type: object
+      description: Разбивка при status=wagon_not_calibrated.
+      required: [distance_km, wagon, scheme, known_wagons, note]
+      properties:
+        distance_km: {type: integer, description: 'Тарифное расстояние, км.'}
+        wagon: {type: [string, 'null'], description: 'Тип вагона, как передан в запросе.'}
+        scheme: {type: [integer, 'null'], description: 'Определённая схема вагона (null — тип вагона неизвестен).'}
+        known_wagons:
+          type: array
+          description: Поддерживаемые названия типов вагонов.
+          items: {type: string}
+        note: {type: string, description: 'Пояснение для пользователя.'}
+    BreakdownDateNotCovered:
+      type: object
+      description: Разбивка при status=date_not_covered.
+      required: [distance_km, rate_date, note]
+      properties:
+        distance_km: {type: integer, description: 'Тарифное расстояние, км.'}
+        rate_date: {type: string, format: date, description: 'Дата отправления, для которой нет ставок.'}
+        note: {type: string, description: 'Пояснение для пользователя.'}
+    CalculateBase:
+      type: object
+      required: [ok, distance, distance_source, route, mass]
+      properties:
+        ok:
+          type: boolean
+          const: true
+          description: Признак успешного ответа (всегда true; в т.ч. для status != ok).
+        distance:
+          type: integer
+          description: Итоговое расстояние, км (ручное или из сети КЗХ).
+        distance_source:
+          type: string
+          enum: [manual, network]
+          description: manual — из поля distance; network — маршрут по сети КЗХ из from/to.
+        route:
+          description: Маршрут по сети КЗХ (с path_names) или null.
+          oneOf:
+            - $ref: '#/components/schemas/Route'
+            - type: 'null'
+        mass:
+          type: number
+          description: Масса, т (как передана).
+    CalculateOkResponse:
+      allOf:
+        - $ref: '#/components/schemas/CalculateBase'
+        - type: object
+          required: [status, rate, approximate, warnings, breakdown]
+          properties:
+            status:
+              type: string
+              const: ok
+              description: Ставка рассчитана.
+            rate:
+              type: integer
+              description: Ставка за вагон, тенге без НДС (МЖС + ЛТ + ГК + ПВ).
+            approximate:
+              type: boolean
+              description: true — использована интерполяция/экстраполяция или данные вне проверенного диапазона; подробности в warnings.
+            warnings:
+              type: array
+              description: Текстовые предупреждения о допущениях.
+              items:
+                type: string
+            breakdown:
+              $ref: '#/components/schemas/BreakdownOk'
+    CalculateCargoUnmappedResponse:
+      allOf:
+        - $ref: '#/components/schemas/CalculateBase'
+        - type: object
+          required: [status, rate, breakdown]
+          properties:
+            status:
+              type: string
+              const: cargo_unmapped
+              description: Код груза не сопоставлен с калиброванной группой ЕТСНГ.
+            rate:
+              type: 'null'
+              description: Ставка не рассчитана.
+            breakdown:
+              $ref: '#/components/schemas/BreakdownCargoUnmapped'
+    CalculateWagonNotCalibratedResponse:
+      allOf:
+        - $ref: '#/components/schemas/CalculateBase'
+        - type: object
+          required: [status, rate, breakdown]
+          properties:
+            status:
+              type: string
+              const: wagon_not_calibrated
+              description: Схема вагона или груза в цистерне не откалибрована.
+            rate:
+              type: 'null'
+              description: Ставка не рассчитана.
+            breakdown:
+              $ref: '#/components/schemas/BreakdownWagonNotCalibrated'
+    CalculateDateNotCoveredResponse:
+      allOf:
+        - $ref: '#/components/schemas/CalculateBase'
+        - type: object
+          required: [status, rate, breakdown]
+          properties:
+            status:
+              type: string
+              const: date_not_covered
+              description: Для даты отправления нет периода ставок.
+            rate:
+              type: 'null'
+              description: Ставка не рассчитана.
+            breakdown:
+              $ref: '#/components/schemas/BreakdownDateNotCovered'
+    CalculateResponse:
+      description: Ответ расчёта; ветвь выбирается по полю status.
+      oneOf:
+        - $ref: '#/components/schemas/CalculateOkResponse'
+        - $ref: '#/components/schemas/CalculateCargoUnmappedResponse'
+        - $ref: '#/components/schemas/CalculateWagonNotCalibratedResponse'
+        - $ref: '#/components/schemas/CalculateDateNotCoveredResponse'
+      discriminator:
+        propertyName: status
+        mapping:
+          ok: '#/components/schemas/CalculateOkResponse'
+          cargo_unmapped: '#/components/schemas/CalculateCargoUnmappedResponse'
+          wagon_not_calibrated: '#/components/schemas/CalculateWagonNotCalibratedResponse'
+          date_not_covered: '#/components/schemas/CalculateDateNotCoveredResponse'

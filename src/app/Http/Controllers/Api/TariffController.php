@@ -6,13 +6,18 @@ use App\Http\Controllers\Controller;
 use App\Services\Tariff\DistanceCalculator;
 use App\Services\Tariff\EsrCode;
 use App\Services\Tariff\KzhNetwork;
+use App\Services\Tariff\KzhTariffCalculator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class TariffController extends Controller
 {
-    public function __construct(private DistanceCalculator $distance, private KzhNetwork $network) {}
+    public function __construct(
+        private DistanceCalculator $distance,
+        private KzhNetwork $network,
+        private KzhTariffCalculator $calculator,
+    ) {}
 
     public function stations(): JsonResponse
     {
@@ -24,6 +29,18 @@ class TariffController extends Controller
             ]);
 
         return response()->json(['ok' => true, 'stations' => $stations]);
+    }
+
+    /** Справочник групп груза (ЕТСНГ), для которых откалибрована ставка КТЖ. */
+    public function cargoes(): JsonResponse
+    {
+        return response()->json(['ok' => true, 'cargoes' => $this->calculator->cargoGroups()]);
+    }
+
+    /** Справочник типов вагона с тарифной схемой. */
+    public function wagons(): JsonResponse
+    {
+        return response()->json(['ok' => true, 'wagons' => $this->calculator->wagonTypes()]);
     }
 
     /** Search the full atlas (9111 stations) by ЕСР-code prefix or station name. */
@@ -40,7 +57,22 @@ class TariffController extends Controller
         if ($digits !== '' && mb_strlen($digits) >= mb_strlen($q) - 1) {
             $query->where('esr', 'like', $digits.'%')->orderBy('esr');
         } else {
-            $query->where('name', 'ilike', $q.'%')->orderBy('name');
+            // Переносимый поиск по имени: LOWER(name) LIKE ? с экранированием % и _ (ESCAPE '!').
+            // ilike — только PostgreSQL, поэтому используем LOWER(); в SQLite встроенный lower()
+            // не понижает кириллицу, поэтому подменяем его mb-версией на соединении.
+            $needle = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($q));
+            $connection = $query->getConnection();
+            if ($connection->getDriverName() === 'sqlite') {
+                $connection->getPdo()->sqliteCreateFunction(
+                    'mb_lower',
+                    static fn ($value) => mb_strtolower((string) $value),
+                    1,
+                );
+                $query->whereRaw("mb_lower(name) LIKE ? ESCAPE '!'", [$needle.'%']);
+            } else {
+                $query->whereRaw("LOWER(name) LIKE ? ESCAPE '!'", [$needle.'%']);
+            }
+            $query->orderBy('name');
         }
 
         $rows = $query->limit(20)->get(['esr', 'name', 'city', 'type']);
@@ -117,21 +149,31 @@ class TariffController extends Controller
             'cargo_etsng'  => ['nullable', 'string'],
             'wagon'        => ['nullable', 'string'],
             'mass'         => ['required', 'numeric', 'min:0.1'],
-            'km_zone_b'    => ['nullable', 'integer', 'min:0'],   // km in tariff zone B (884.41); 0 = all zone A
+            'km_zone_b'    => ['nullable', 'integer', 'min:0'],   // km in tariff zone B (884.41); 0 = all zone A.
+                                                                    // Не задан — оценивается по неэлектрифицированной
+                                                                    // части маршрута (аппроксимация, см. ниже).
             'date'         => ['nullable', 'date_format:Y-m-d'],  // shipment date, selects the rate period; default today
         ]);
 
-        // distance: manual override, else the КЗХ network (km and the diesel part as zone B)
+        // distance: manual override, else the КЗХ network
         $distance = $data['distance'] ?? null;
         $kmZoneB = (int) ($data['km_zone_b'] ?? 0);
+        $zoneBSupplied = array_key_exists('km_zone_b', $data) && $data['km_zone_b'] !== null;
         $distanceSource = 'manual';
         $route = null;
         if ($distance === null && !empty($data['from']) && !empty($data['to'])) {
             $route = $this->network->route((string) $data['from'], (string) $data['to']);
             if ($route !== null) {
                 $distance = $route['km'];
-                $kmZoneB = $route['km_t'];
                 $distanceSource = 'network';
+                if (! $zoneBSupplied) {
+                    // Зона B — это топология (магистрали Алматы = зона A; западнее Арыса, восток
+                    // и ветки = зона B), а не вид тяги. Точной карты зон нет, поэтому используется
+                    // эмпирическая аппроксимация: неэлектрифицированная часть маршрута ≈ зона B.
+                    // На эталонных маршрутах (Алматы→Караганда, Алматы→Актобе) она совпадает
+                    // с расчётом Полюса до тенге; точное значение задаётся в km_zone_b.
+                    $kmZoneB = $route['km_t'];
+                }
             }
         }
 
@@ -145,10 +187,19 @@ class TariffController extends Controller
                     : 'Укажите станции или расстояние (км) вручную.'], 422);
         }
 
-        $rate = app(\App\Services\Tariff\KzhTariffCalculator::class)
+        $rate = $this->calculator
             ->calculate($distance, $data['cargo_etsng'] ?? null, $data['wagon'] ?? null, (float) $data['mass'], $kmZoneB, $data['date'] ?? null);
         if ($route !== null && $route['traction_assumed'] && isset($rate['warnings'])) {
-            $rate['warnings'][] = 'Вид тяги на части участков маршрута выведен по допущению: км в зоне B могут быть неточны.';
+            $rate['warnings'][] = 'Вид тяги на части участков маршрута выведен по допущению.';
+        }
+        if (! $zoneBSupplied && $route !== null && isset($rate['warnings'])) {
+            $rate['warnings'][] = 'Зона B оценена по неэлектрифицированной части маршрута ('
+                . $kmZoneB . ' км) — это аппроксимация: точная карта тарифных зон не реконструирована. '
+                . 'Укажите km_zone_b, если известна точная разбивка.';
+        }
+        if (! $zoneBSupplied && $route === null && isset($rate['warnings'])) {
+            $rate['warnings'][] = 'Разбивка по тарифным зонам не задана: весь путь принят за зону A. '
+                . 'Укажите km_zone_b — сколько километров идёт вне магистралей Алматы (западнее Арыса, восток и ветки).';
         }
 
         return response()->json([

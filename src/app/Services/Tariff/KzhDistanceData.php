@@ -18,7 +18,10 @@ class KzhDistanceData
     /** @var int[] flattened upper-triangular distance matrix (km) */
     public array $matrix = [];
     public int $nZones = 23;
-    /** @var int[] station codes excluded in border (mode 2) handling */
+    /**
+     * @var int[] спец-коды станций из distance_kzh.json (excluded_station_codes), которые
+     *              NET_KZHDIST не сопоставляет с поясом. См. также DistanceCalculator::MODES.
+     */
     public array $excluded = [];
 
     public function __construct(?string $path = null)
@@ -49,6 +52,7 @@ class KzhDistanceData
         return $this->stationZone[$stationCode] ?? null;
     }
 
+    /** Исключён ли спец-код станции из поиска станция→пояс (список из distance_kzh.json). */
     public function isExcluded(int $stationCode): bool
     {
         return in_array($stationCode, $this->excluded, true);

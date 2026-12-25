@@ -11,15 +11,21 @@ class DatabaseSeeder extends Seeder
     use WithoutModelEvents;
 
     /**
-     * Seed the application's database.
+     * Заполняет БД всеми справочниками приложения.
+     *
+     * Идемпотентен: повторный `php artisan migrate --seed` не падает и не дублирует строки
+     * (станции пишутся через upsert/insertOrIgnore, пользователь — через firstOrCreate).
      */
     public function run(): void
     {
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        $this->call([
+            KzhStationSeeder::class,
+            StationSeeder::class,
         ]);
+
+        User::firstOrCreate(
+            ['email' => 'test@example.com'],
+            ['name' => 'Test User', 'password' => 'password'],
+        );
     }
 }

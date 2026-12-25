@@ -104,7 +104,7 @@
 
   "limitations": [
     "The GUI prices cargo rows, not codes: codes are mapped by the row labels (§12.9). 22602, 22606, 22610 (226021, 226069, 226106 with the check digit) follow the row '226 021, 069, 106'. Глинозем is only 151060 in the GUI; other 151 codes are not verified.",
-    "Zone split (km in each zone) must be supplied by caller (network topology, not in this model); default = all Zone A.",
+    "Zone split (km in each zone) is a network topology property and is not in this model. The caller supplies it (km_zone_b); when it is not supplied and the route comes from the KZH network, zone B is approximated by the non-electrified part of the route (km_t) - this matches the Полюс calculation on the reference routes, but it is an approximation, not the exact zone map.",
     "Not modelled: Art.13 deduction at border junctions (computed separately by the program, §12.4), ДТЖ concession Шар–Новоустькаменогорск (-151 km).",
     "Not measured: 2-20 km, 3101-3200 km and above 3300 km; N is interpolated or extrapolated there and the answer is flagged approximate.",
     "The exact km of belt limits is a hypothesis of the grid: a route within a few km of a limit may fall into the neighbouring belt and is not flagged. The widest brackets around a limit are 27-57, 71-100, 109-137, 367-391 and 639-662 km.",
